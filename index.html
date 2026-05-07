@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>議事録作成ツール</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #f5f7fa;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .container {
+      background: white;
+      border-radius: 16px;
+      padding: 40px;
+      max-width: 700px;
+      width: 100%;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+    }
+    h1 { font-size: 24px; color: #1a1a2e; margin-bottom: 8px; }
+    .subtitle { color: #666; margin-bottom: 32px; font-size: 14px; }
+    .gas-url-section { margin-bottom: 24px; }
+    .gas-url-section label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: #444;
+      margin-bottom: 6px;
+    }
+    .gas-url-section input {
+      width: 100%;
+      padding: 10px 14px;
+      border: 1.5px solid #e0e0e0;
+      border-radius: 8px;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .gas-url-section input:focus { border-color: #4f46e5; }
+    .record-area {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      padding: 32px;
+      background: #f8f9ff;
+      border-radius: 12px;
+      margin-bottom: 24px;
+    }
+    .record-btn {
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+      font-size: 32px;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .record-btn.idle { background: #4f46e5; color: white; }
+    .record-btn.idle:hover { background: #4338ca; transform: scale(1.05); }
+    .record-btn.recording { background: #ef4444; color: white; animation: pulse 1.5s infinite; }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239,68,68,0.4); }
+      50% { transform: scale(1.05); box-shadow: 0 0 0 12px rgba(239,68,68,0); }
+    }
+    .status {
+      font-size: 14px;
+      color: #666;
+      font-weight: 500;
+    }
+    .timer {
+      font-size: 28px;
+      font-weight: 700;
+      color: #1a1a2e;
+      font-variant-numeric: tabular-nums;
+    }
+    .submit-btn {
+      width: 100%;
+      padding: 14px;
+      background: #4f46e5;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+      margin-bottom: 24px;
+    }
+    .submit-btn:hover { background: #4338ca; }
+    .submit-btn:disabled { background: #a5a5a5; cursor: not-allowed; }
+    .loading {
+      display: none;
+      text-align: center;
+      padding: 20px;
+      color: #666;
+    }
+    .loading.show { display: block; }
+    .spinner {
+      width: 40px;
+      height: 40px;
+      border: 4px solid #e0e0e0;
+      border-top-color: #4f46e5;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 12px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .result { display: none; }
+    .result.show { display: block; }
+    .result-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .result-header h2 { font-size: 18px; color: #1a1a2e; }
+    .copy-btn {
+      padding: 8px 16px;
+      background: #f0f0f0;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      transition: background 0.2s;
+    }
+    .copy-btn:hover { background: #e0e0e0; }
+    .result-text {
+      background: #f8f9ff;
+      border-radius: 10px;
+      padding: 20px;
+      font-size: 14px;
+      line-height: 1.8;
+      white-space: pre-wrap;
+      color: #333;
+      max-height: 500px;
+      overflow-y: auto;
+    }
+    .error {
+      display: none;
+      background: #fff0f0;
+      border: 1px solid #ffcccc;
+      border-radius: 8px;
+      padding: 12px 16px;
+      color: #cc0000;
+      font-size: 14px;
+      margin-bottom: 16px;
+    }
+    .error.show { display: block; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🎙️ 議事録作成ツール</h1>
+    <p class="subtitle">録音して送信するだけで、AIが自動で議事録を作成します</p>
+
+    <div class="gas-url-section">
+      <label>GAS URL（初回のみ設定）</label>
+      <input type="text" id="gasUrl" placeholder="https://script.google.com/macros/s/..." />
+    </div>
+
+    <div class="record-area">
+      <div class="timer" id="timer">00:00:00</div>
+      <button class="record-btn idle" id="recordBtn" onclick="toggleRecording()">🎙️</button>
+      <div class="status" id="status">ボタンを押して録音開始</div>
+    </div>
+
+    <div class="error" id="error"></div>
+
+    <button class="submit-btn" id="submitBtn" onclick="submitAudio()" disabled>
+      📤 議事録を作成する
+    </button>
+
+    <div class="loading" id="loading">
+      <div class="spinner"></div>
+      <p>AIが文字起こし・要約中です...<br><small>1時間の音声で3〜5分かかります</small></p>
+    </div>
+
+    <div class="result" id="result">
+      <div class="result-header">
+        <h2>📄 議事録</h2>
+        <button class="copy-btn" onclick="copyResult()">📋 コピー</button>
+      </div>
+      <div class="result-text" id="resultText"></div>
+    </div>
+  </div>
+
+  <script>
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let isRecording = false;
+    let timerInterval = null;
+    let seconds = 0;
+    let audioBlob = null;
+
+    // GAS URLをlocalStorageに保存
+    const gasUrlInput = document.getElementById('gasUrl');
+    gasUrlInput.value = localStorage.getItem('gasUrl') || '';
+    gasUrlInput.addEventListener('change', () => {
+      localStorage.setItem('gasUrl', gasUrlInput.value);
+    });
+
+    function updateTimer() {
+      seconds++;
+      const h = String(Math.floor(seconds / 3600)).padStart(2, '0');
+      const m = String(Math.floor((seconds % 3600) / 60)).padStart(2, '0');
+      const s = String(seconds % 60).padStart(2, '0');
+      document.getElementById('timer').textContent = `${h}:${m}:${s}`;
+    }
+
+    async function toggleRecording() {
+      if (!isRecording) {
+        // 録音開始
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          audioChunks = [];
+          mediaRecorder = new MediaRecorder(stream);
+          mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+          mediaRecorder.onstop = () => {
+            audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+            document.getElementById('submitBtn').disabled = false;
+          };
+          mediaRecorder.start();
+          isRecording = true;
+          seconds = 0;
+          timerInterval = setInterval(updateTimer, 1000);
+
+          const btn = document.getElementById('recordBtn');
+          btn.className = 'record-btn recording';
+          btn.textContent = '⏹️';
+          document.getElementById('status').textContent = '録音中... もう一度押すと停止';
+          document.getElementById('submitBtn').disabled = true;
+        } catch (err) {
+          showError('マイクへのアクセスが拒否されました。ブラウザの設定を確認してください。');
+        }
+      } else {
+        // 録音停止
+        mediaRecorder.stop();
+        mediaRecorder.stream.getTracks().forEach(t => t.stop());
+        isRecording = false;
+        clearInterval(timerInterval);
+
+        const btn = document.getElementById('recordBtn');
+        btn.className = 'record-btn idle';
+        btn.textContent = '🎙️';
+        document.getElementById('status').textContent = '録音完了！「議事録を作成する」を押してください';
+      }
+    }
+
+    async function submitAudio() {
+      const gasUrl = document.getElementById('gasUrl').value.trim();
+      if (!gasUrl) {
+        showError('GAS URLを入力してください');
+        return;
+      }
+      if (!audioBlob) {
+        showError('まず録音してください');
+        return;
+      }
+
+      document.getElementById('submitBtn').disabled = true;
+      document.getElementById('loading').classList.add('show');
+      document.getElementById('result').classList.remove('show');
+      document.getElementById('error').classList.remove('show');
+
+      try {
+        // Base64に変換
+        const base64 = await blobToBase64(audioBlob);
+
+        const response = await fetch(gasUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            audio: base64.split(',')[1],
+            mimeType: 'audio/webm'
+          })
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+          document.getElementById('resultText').textContent = data.result;
+          document.getElementById('result').classList.add('show');
+        } else {
+          showError('エラーが発生しました: ' + data.error);
+        }
+      } catch (err) {
+        showError('送信に失敗しました。GAS URLを確認してください。');
+      } finally {
+        document.getElementById('loading').classList.remove('show');
+        document.getElementById('submitBtn').disabled = false;
+      }
+    }
+
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    function copyResult() {
+      const text = document.getElementById('resultText').textContent;
+      navigator.clipboard.writeText(text).then(() => {
+        const btn = document.querySelector('.copy-btn');
+        btn.textContent = '✅ コピーしました';
+        setTimeout(() => btn.textContent = '📋 コピー', 2000);
+      });
+    }
+
+    function showError(msg) {
+      const el = document.getElementById('error');
+      el.textContent = msg;
+      el.classList.add('show');
+    }
+  </script>
+</body>
+</html>
